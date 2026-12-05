@@ -56,7 +56,13 @@ class MainActivity : Activity() {
         OkHttpClient.Builder().cookieJar(object:CookieJar {
             override fun saveFromResponse(url:HttpUrl,cookies:List<Cookie>) {
                 val idx=sites.indexOfFirst { url.host==it.base.toHttpUrl().host }
-                if(idx>=0) synchronized(sessions){ sessions[idx]=(sessions[idx].orEmpty()+cookies).distinctBy { it.name+it.domain+it.path }.toMutableList() }
+                if(idx>=0) synchronized(sessions){
+                    // Moodle puede rotar MoodleSession en el POST de autenticación.
+                    // distinctBy conservaba la cookie antigua (primera), invalidando la sesión.
+                    val latest=(sessions[idx].orEmpty()+cookies)
+                    sessions[idx]=latest.groupBy { it.name+"|"+it.domain+"|"+it.path }
+                        .values.map { it.last() }.toMutableList()
+                }
             }
             override fun loadForRequest(url:HttpUrl):List<Cookie> {
                 val idx=sites.indexOfFirst { url.host==it.base.toHttpUrl().host }
