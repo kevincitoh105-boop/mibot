@@ -12,7 +12,9 @@ import android.widget.*
 import android.graphics.Color
 import android.content.Context
 import okhttp3.*
-import okhttp3.HttpUrl.Companion.toHttpUrl\nimport okhttp3.ResponseBody.Companion.toResponseBody\nimport okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
