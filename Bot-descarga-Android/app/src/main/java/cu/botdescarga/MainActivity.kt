@@ -117,10 +117,12 @@ class MainActivity : Activity() {
         prefs.edit().putString(key,Base64.encodeToString(payload,Base64.NO_WRAP)).apply()
     }
     private fun readSecret(key:String):String=try{
-        val raw=prefs.getString(key,null)?:return ""
-        val bytes=Base64.decode(raw,Base64.NO_WRAP);val c=Cipher.getInstance("AES/GCM/NoPadding")
-        c.init(Cipher.DECRYPT_MODE,getKey(),GCMParameterSpec(128,bytes.copyOfRange(0,12)))
-        String(c.doFinal(bytes.copyOfRange(12,bytes.size)),Charsets.UTF_8)
+        val raw=prefs.getString(key,null).orEmpty()
+        if(raw.isEmpty()) "" else {
+            val bytes=Base64.decode(raw,Base64.NO_WRAP);val c=Cipher.getInstance("AES/GCM/NoPadding")
+            c.init(Cipher.DECRYPT_MODE,getKey(),GCMParameterSpec(128,bytes.copyOfRange(0,12)))
+            String(c.doFinal(bytes.copyOfRange(12,bytes.size)),Charsets.UTF_8)
+        }
     }catch(_:Exception){""}
     private fun loginSelected(){
         val u=readSecret("u"+selected);val p=readSecret("p"+selected)
