@@ -5,6 +5,8 @@ import android.app.AlertDialog
 import android.os.Bundle
 import android.os.Environment
 import android.net.TrafficStats
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.view.Gravity
 import android.widget.*
 import android.graphics.Color
@@ -197,13 +199,21 @@ class MainActivity : Activity() {
         if(oldBytes<0||nowTime<=oldTime)return 0
         return ((now-oldBytes)*1_000_000_000L/(nowTime-oldTime).coerceAtLeast(1)).coerceAtLeast(0)
     }
-    // Hysteresis: baja de 80 KB/s pausa; sólo se libera cuando RX del dispositivo supera 100 KB/s.
+    private fun downstreamEstimateKbps():Int {
+        return try {
+            val cm=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val caps=cm.getNetworkCapabilities(cm.activeNetwork)
+            caps?.linkDownstreamBandwidthKbps ?: 0
+        } catch(_:Exception){0}
+    }
+    // Hysteresis: baja de 80 KB/s pausa; libera al superar 100 KB/s RX o estimación >=800 kbps.
     private fun adaptiveGate(){
         while(!cancelled.get()){
             if(paused.get()){
                 Thread.sleep(900)
                 val speed=deviceRxSpeed()
-                if(speed>100*1024){paused.set(false);runOnUiThread{setStatus("RX "+(speed/1024)+" KB/s >100. Reanudando…")};return}
+                val estimatedKbps=downstreamEstimateKbps()
+                if(speed>100*1024||estimatedKbps>=800){paused.set(false);runOnUiThread{setStatus("Red disponible (RX "+(speed/1024)+" KB/s; estimación "+estimatedKbps+" kbps). Reanudando…")};return}
                 continue
             }
             val speed=deviceRxSpeed()
