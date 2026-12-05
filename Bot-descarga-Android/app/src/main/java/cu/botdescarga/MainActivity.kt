@@ -133,13 +133,15 @@ class MainActivity : Activity() {
         setStatus("Conectando a "+sites[idx].label+"…")
         thread {
             try {
-                performMoodleLogin(idx,u,p)
+                if(idx==0) loginInstec(u,p) else loginEvaPosgrado(u,p)
                 runOnUiThread{setStatus("Sesión validada en "+sites[idx].label+". Cookie MoodleSession recibida.")}
             }catch(e:Exception){runOnUiThread{setStatus("Login no verificado: "+(e.message?:e.javaClass.simpleName))}}
         }
     }
-    // Replica el flujo login_moodle() del bot: GET logintoken, POST credentials, redirect y cookie MoodleSession.
-    private fun performMoodleLogin(index:Int,user:String,password:String):List<Cookie>{
+    // El bot Python usa login_moodle(base_url) común; se mantienen entradas separadas por institución.
+    private fun loginInstec(user:String,password:String)=moodleLoginFlow(0,user,password)
+    private fun loginEvaPosgrado(user:String,password:String)=moodleLoginFlow(1,user,password)
+    private fun moodleLoginFlow(index:Int,user:String,password:String):List<Cookie>{
         val base=sites[index].base.trimEnd('/')
         val login=base+"/login/index.php"
         val get=client.newCall(Request.Builder().url(login).get().build()).execute()
@@ -178,7 +180,9 @@ class MainActivity : Activity() {
             for((i,url) in urls.withIndex()){
                 if(cancelled.get())break
                 try{
-                    val name=filenameFromUrl(url,"archivo_"+(i+1))
+                    val rawName=filenameFromUrl(url,"parte_"+(i+1))
+                    // EVA entrega URLs de fragmentos; ordinal evita sobrescribir nombres repetidos.
+                    val name=String.format(java.util.Locale.ROOT,"%03d_%s",i+1,rawName)
                     runOnUiThread{setStatus("("+ (i+1)+"/"+urls.size+") Descargando "+name)}
                     downloadResumable(url,File(folder,name),host,idx);done++
                 }catch(e:Exception){runOnUiThread{setStatus("Error "+(i+1)+"/"+urls.size+": "+e.message+". Se conserva parcial si existe.")}}
@@ -227,7 +231,7 @@ class MainActivity : Activity() {
     private fun downloadResumable(url:String,file:File,host:String,index:Int){
         val part=File(file.absolutePath+".part");var tries=0
         while(tries<15&&!cancelled.get()){
-            while(paused.get()&&!cancelled.get()){adaptiveGate();Thread.sleep(250)}
+            while(index==0&&paused.get()&&!cancelled.get()){adaptiveGate();Thread.sleep(250)}
             val offset=if(part.exists())part.length() else 0L
             val conn=(URL(url).openConnection() as HttpURLConnection).apply{
                 connectTimeout=30000;readTimeout=7000;instanceFollowRedirects=true
@@ -244,11 +248,13 @@ class MainActivity : Activity() {
                 conn.inputStream.use{input->java.io.FileOutputStream(part,append).use{out->
                     val buf=ByteArray(64*1024)
                     while(!cancelled.get()){
-                        if(paused.get()){adaptiveGate();continue}
-                        val n=try{input.read(buf)}catch(_:java.net.SocketTimeoutException){adaptiveGate();continue}
+                        // EVA: no pausa por velocidad; procesa sus fragmentos sin detenerlos.
+                        // INSTEC: control adaptativo bajo 80 KB/s y reanudación sobre 100 KB/s.
+                        if(index==0&&paused.get()){adaptiveGate();continue}
+                        val n=try{input.read(buf)}catch(_:java.net.SocketTimeoutException){if(index==0)adaptiveGate();continue}
                         if(n<0)break
                         out.write(buf,0,n);out.flush()
-                        adaptiveGate()
+                        if(index==0)adaptiveGate()
                     }
                 }}
                 if(cancelled.get())throw IOException("cancelado")
