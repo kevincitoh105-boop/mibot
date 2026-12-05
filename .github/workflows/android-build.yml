@@ -1,0 +1,28 @@
+name: Android build
+on:
+  push:
+    paths:
+      - "Bot-descarga-Android/**"
+      - ".github/workflows/android-build.yml"
+  pull_request:
+    paths:
+      - "Bot-descarga-Android/**"
+      - ".github/workflows/android-build.yml"
+  workflow_dispatch:
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Bot-descarga-Android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Assemble debug APK
+        run: gradle --no-daemon assembleDebug
