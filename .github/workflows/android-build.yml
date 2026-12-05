@@ -26,3 +26,10 @@ jobs:
           gradle-version: "8.9"
       - name: Assemble debug APK
         run: gradle --no-daemon assembleDebug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bot-descarga-debug-apk
+          path: Bot-descarga-Android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
