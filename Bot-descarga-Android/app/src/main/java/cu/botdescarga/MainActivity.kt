@@ -164,7 +164,7 @@ class MainActivity : Activity() {
     }
     private fun startBatch(){
         if(!running.compareAndSet(false,true)){setStatus("Ya hay un lote en ejecución.");return}
-        val urls=links.text.toString().split(Regex("\\\\s+")).map{it.trim().trimEnd(',', ';')}.filter{it.startsWith("https://")}.distinct()
+        val urls=links.text.toString().split(Regex("\\s+")).map{it.trim().trimEnd(',', ';')}.filter{it.startsWith("https://")}.distinct()
         if(urls.isEmpty()){running.set(false);setStatus("Pega al menos un enlace HTTPS.");return}
         val base=sites[selected].base
         val host=URL(base).host
