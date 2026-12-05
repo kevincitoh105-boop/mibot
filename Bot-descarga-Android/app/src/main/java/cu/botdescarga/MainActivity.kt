@@ -180,9 +180,8 @@ class MainActivity : Activity() {
             for((i,url) in urls.withIndex()){
                 if(cancelled.get())break
                 try{
-                    val rawName=filenameFromUrl(url,"parte_"+(i+1))
-                    // EVA entrega URLs de fragmentos; ordinal evita sobrescribir nombres repetidos.
-                    val name=String.format(java.util.Locale.ROOT,"%03d_%s",i+1,rawName)
+                    // Conservar exactamente el nombre que entrega el enlace; EVA ya incluye ordinales.
+                    val name=filenameFromUrl(url,"parte_"+(i+1))
                     runOnUiThread{setStatus("("+ (i+1)+"/"+urls.size+") Descargando "+name)}
                     downloadResumable(url,File(folder,name),host,idx);done++
                 }catch(e:Exception){runOnUiThread{setStatus("Error "+(i+1)+"/"+urls.size+": "+e.message+". Se conserva parcial si existe.")}}
