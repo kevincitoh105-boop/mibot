@@ -12,6 +12,7 @@ import android.widget.*
 import android.graphics.Color
 import android.content.Context
 import okhttp3.*
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -52,7 +53,7 @@ class MainActivity : Activity() {
     private val client:OkHttpClient by lazy {
         OkHttpClient.Builder().cookieJar(object:CookieJar {
             override fun saveFromResponse(url:HttpUrl,cookies:List<Cookie>) {
-                val idx=sites.indexOfFirst { url.host==HttpUrl.get(it.base).host }
+                val idx=sites.indexOfFirst { url.host==it.base.toHttpUrl().host }
                 if(idx>=0) synchronized(sessions){ sessions[idx]=(sessions[idx].orEmpty()+cookies).distinctBy { it.name+it.domain+it.path }.toMutableList() }
             }
             override fun loadForRequest(url:HttpUrl):List<Cookie> {
