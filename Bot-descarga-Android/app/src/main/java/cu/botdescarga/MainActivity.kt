@@ -155,7 +155,7 @@ class MainActivity : Activity() {
         }
         val pageUrl=first.request.url
         first.close()
-        val raw=Regex("""<script[^>]*id=["']anubis_challenge["'][^>]*>([\\s\\S]*?)</script>""",RegexOption.IGNORE_CASE)
+        val raw=Regex("""<script[^>]*id=["']anubis_challenge["'][^>]*>([\s\S]*?)</script>""",RegexOption.IGNORE_CASE)
             .find(html)?.groupValues?.get(1)?.trim() ?: throw IOException("Anubis detectado pero no se pudo leer su challenge")
         val root=JSONObject(raw)
         val rules=root.optJSONObject("rules") ?: JSONObject()
@@ -179,7 +179,7 @@ class MainActivity : Activity() {
         }
         if(answer.isBlank()) throw IOException("Anubis: PoW agotó 120 segundos")
         val elapsed=((System.nanoTime()-started)/1_000_000L).coerceAtLeast(1L)
-        val basePrefix=Regex("""<script[^>]*id=["']anubis_base_prefix["'][^>]*>([\\s\\S]*?)</script>""",RegexOption.IGNORE_CASE)
+        val basePrefix=Regex("""<script[^>]*id=["']anubis_base_prefix["'][^>]*>([\s\S]*?)</script>""",RegexOption.IGNORE_CASE)
             .find(html)?.groupValues?.get(1)?.trim()?.let{try{JSONObject("{\"v\":$it}").optString("v","")}catch(_:Exception){it.trim('"')}}.orEmpty()
         val origin=pageUrl.scheme+"://"+pageUrl.host+(if(pageUrl.port!=(if(pageUrl.scheme=="https")443 else 80)) ":"+pageUrl.port else "")
         val passUrl=(origin+basePrefix+"/.within.website/x/cmd/anubis/api/pass-challenge").toHttpUrl().newBuilder()
