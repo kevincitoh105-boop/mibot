@@ -57,7 +57,7 @@ class MainActivity : Activity() {
                 if(idx>=0) synchronized(sessions){ sessions[idx]=(sessions[idx].orEmpty()+cookies).distinctBy { it.name+it.domain+it.path }.toMutableList() }
             }
             override fun loadForRequest(url:HttpUrl):List<Cookie> {
-                val idx=sites.indexOfFirst { url.host==HttpUrl.get(it.base).host }
+                val idx=sites.indexOfFirst { url.host==it.base.toHttpUrl().host }
                 return synchronized(sessions){sessions[idx].orEmpty().filter{it.matches(url)}}
             }
         }).connectTimeout(30,TimeUnit.SECONDS).readTimeout(45,TimeUnit.SECONDS)
