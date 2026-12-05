@@ -12,7 +12,7 @@ import android.widget.*
 import android.graphics.Color
 import android.content.Context
 import okhttp3.*
-import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl\nimport okhttp3.ResponseBody.Companion.toResponseBody\nimport okhttp3.MediaType.Companion.toMediaTypeOrNull
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -142,16 +142,73 @@ class MainActivity : Activity() {
     // El bot Python usa login_moodle(base_url) común; se mantienen entradas separadas por institución.
     private fun loginInstec(user:String,password:String)=moodleLoginFlow(0,user,password)
     private fun loginEvaPosgrado(user:String,password:String)=moodleLoginFlow(1,user,password)
+    // Solucionador Anubis portado del bot Python. Se invoca exclusivamente para EVA UMCC.
+    private fun evaRequestWithAnubis(request:Request):Response {
+        val first=client.newCall(request.newBuilder()
+            .header("User-Agent","Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
+            .header("Accept-Language","es-ES,es;q=0.9,en;q=0.8").build()).execute()
+        val html=first.body?.string().orEmpty()
+        if(!html.contains("anubis_challenge")) {
+            return first.newBuilder().body(html.toResponseBody(first.header("Content-Type")?.toMediaTypeOrNull())).build()
+        }
+        val pageUrl=first.request.url
+        first.close()
+        val raw=Regex("""<script[^>]*id=["']anubis_challenge["'][^>]*>([\\s\\S]*?)</script>""",RegexOption.IGNORE_CASE)
+            .find(html)?.groupValues?.get(1)?.trim() ?: throw IOException("Anubis detectado pero no se pudo leer su challenge")
+        val root=JSONObject(raw)
+        val rules=root.optJSONObject("rules") ?: JSONObject()
+        val chObj=root.optJSONObject("challenge")
+        val challenge=if(chObj!=null) chObj.optString("randomData",chObj.optString("challenge","")) else root.optString("challenge","")
+        val method=if(chObj!=null) chObj.optString("method",rules.optString("algorithm","fast")) else rules.optString("algorithm","fast")
+        val difficulty=rules.optInt("difficulty",chObj?.optInt("difficulty",4) ?: 4)
+        val challengeId=chObj?.optString("id","").orEmpty().ifBlank{root.optString("id","")}
+        if(challenge.isBlank() || method !in listOf("fast","slow") || difficulty !in 1..6)
+            throw IOException("Challenge Anubis no compatible (method/difficulty)")
+        val started=System.nanoTime()
+        val prefix="0".repeat(difficulty)
+        var nonce=0L
+        var answer=""
+        while((System.nanoTime()-started)/1_000_000L < 120_000L) {
+            val digest=java.security.MessageDigest.getInstance("SHA-256")
+                .digest((challenge+nonce.toString()).toByteArray(Charsets.UTF_8))
+            val hex=digest.joinToString(""){"%02x".format(it)}
+            if(hex.startsWith(prefix)){answer=hex;break}
+            nonce++
+        }
+        if(answer.isBlank()) throw IOException("Anubis: PoW agotó 120 segundos")
+        val elapsed=((System.nanoTime()-started)/1_000_000L).coerceAtLeast(1L)
+        val basePrefix=Regex("""<script[^>]*id=["']anubis_base_prefix["'][^>]*>([\\s\\S]*?)</script>""",RegexOption.IGNORE_CASE)
+            .find(html)?.groupValues?.get(1)?.trim()?.let{try{JSONObject("{\"v\":$it}").optString("v","")}catch(_:Exception){it.trim('"')}}.orEmpty()
+        val origin=pageUrl.scheme+"://"+pageUrl.host+(if(pageUrl.port!=pageUrl.defaultPort) ":"+pageUrl.port else "")
+        val passUrl=(origin+basePrefix+"/.within.website/x/cmd/anubis/api/pass-challenge").toHttpUrl().newBuilder()
+            .addQueryParameter("response",answer).addQueryParameter("nonce",nonce.toString())
+            .addQueryParameter("redir",pageUrl.encodedPath+(pageUrl.encodedQuery?.let{"?$it"} ?: ""))
+            .addQueryParameter("elapsedTime",maxOf(1000L,elapsed).toString())
+            .apply{if(challengeId.isNotBlank())addQueryParameter("id",challengeId)}.build()
+        val pass=client.newCall(Request.Builder().url(passUrl).get()
+            .header("User-Agent","Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36").build()).execute()
+        pass.use { if(it.code !in 200..399) throw IOException("Anubis pass-challenge HTTP "+it.code) }
+        if(synchronized(sessions){sessions[1].orEmpty().none{it.name.contains("anubis",true)}})
+            throw IOException("Anubis no entregó cookie de validación")
+        Thread.sleep((1000L-elapsed).coerceAtLeast(0L))
+        val retry=client.newCall(request.newBuilder()
+            .header("User-Agent","Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
+            .header("Accept-Language","es-ES,es;q=0.9,en;q=0.8").build()).execute()
+        val retryHtml=retry.body?.string().orEmpty()
+        if(retryHtml.contains("anubis_challenge")) { retry.close(); throw IOException("EVA volvió a presentar Anubis tras resolverlo") }
+        return retry.newBuilder().body(retryHtml.toResponseBody(retry.header("Content-Type")?.toMediaTypeOrNull())).build()
+    }
+
     private fun moodleLoginFlow(index:Int,user:String,password:String):List<Cookie>{
         val base=sites[index].base.trimEnd('/')
         val login=base+"/login/index.php"
-        val get=client.newCall(Request.Builder().url(login).get().build()).execute()
+        val get=if(index==1) evaRequestWithAnubis(Request.Builder().url(login).get().build()) else client.newCall(Request.Builder().url(login).get().build()).execute()
         val html=get.use{if(!it.isSuccessful)throw IOException("HTTP "+it.code+" al abrir login");it.body?.string().orEmpty()}
         val token=Regex("""name=["']logintoken["'][^>]*value=["']([^"']+)["']""").find(html)?.groupValues?.get(1)
             ?:Regex("""value=["']([^"']+)["'][^>]*name=["']logintoken["']""").find(html)?.groupValues?.get(1)
             ?:throw IOException("No aparece logintoken: formulario Moodle distinto o página de mantenimiento")
         val form=FormBody.Builder().add("username",user).add("password",password).add("logintoken",token).add("anchor","").build()
-        val post=client.newCall(Request.Builder().url(login).post(form).build()).execute()
+        val post=if(index==1) evaRequestWithAnubis(Request.Builder().url(login).post(form).build()) else client.newCall(Request.Builder().url(login).post(form).build()).execute()
         val finalUrl=post.use{it.request.url.toString()}
         if(finalUrl.contains("/login/index.php"))throw IOException("Moodle rechazó usuario/contraseña o requiere otro paso")
         val cookies=synchronized(sessions){sessions[index].orEmpty().toList()}
