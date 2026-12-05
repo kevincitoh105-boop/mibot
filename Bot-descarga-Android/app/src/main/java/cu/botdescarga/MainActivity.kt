@@ -179,7 +179,7 @@ class MainActivity : Activity() {
         val elapsed=((System.nanoTime()-started)/1_000_000L).coerceAtLeast(1L)
         val basePrefix=Regex("""<script[^>]*id=["']anubis_base_prefix["'][^>]*>([\\s\\S]*?)</script>""",RegexOption.IGNORE_CASE)
             .find(html)?.groupValues?.get(1)?.trim()?.let{try{JSONObject("{\"v\":$it}").optString("v","")}catch(_:Exception){it.trim('"')}}.orEmpty()
-        val origin=pageUrl.scheme+"://"+pageUrl.host+(if(pageUrl.port!=pageUrl.defaultPort) ":"+pageUrl.port else "")
+        val origin=pageUrl.scheme+"://"+pageUrl.host+(if(pageUrl.port!=(if(pageUrl.scheme=="https")443 else 80)) ":"+pageUrl.port else "")
         val passUrl=(origin+basePrefix+"/.within.website/x/cmd/anubis/api/pass-challenge").toHttpUrl().newBuilder()
             .addQueryParameter("response",answer).addQueryParameter("nonce",nonce.toString())
             .addQueryParameter("redir",pageUrl.encodedPath+(pageUrl.encodedQuery?.let{"?$it"} ?: ""))
