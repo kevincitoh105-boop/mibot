@@ -23,9 +23,9 @@ class DownloadForegroundService : Service() {
  override fun onCreate(){super.onCreate();if(Build.VERSION.SDK_INT>=26){val nm=getSystemService(NOTIFICATION_SERVICE) as NotificationManager;nm.createNotificationChannel(NotificationChannel(CHANNEL,"Progreso de descargas",NotificationManager.IMPORTANCE_LOW))}}
  override fun onStartCommand(i:Intent?,flags:Int,startId:Int):Int {
   when(i?.action){
-   ACTION_PAUSE->{MainActivity.paused.set(true);startForeground(ID,build("Descarga pausada",0,0,0,0,0,true))}
-   ACTION_RESUME->{MainActivity.paused.set(false);startForeground(ID,build("Reanudando…",0,0,0,0,0,false))}
-   ACTION_CANCEL->{MainActivity.cancelled.set(true);MainActivity.paused.set(false);startForeground(ID,build("Cancelando lote…",0,0,0,0,0,false))}
+   ACTION_PAUSE->{MainActivity.manualPaused.set(true);MainActivity.paused.set(true);startForeground(ID,build("Descarga pausada",0,0,0,0,0,true))}
+   ACTION_RESUME->{MainActivity.manualPaused.set(false);MainActivity.paused.set(false);startForeground(ID,build("Reanudando…",0,0,0,0,0,false))}
+   ACTION_CANCEL->{MainActivity.cancelled.set(true);MainActivity.manualPaused.set(false);MainActivity.paused.set(false);startForeground(ID,build("Cancelando lote…",0,0,0,0,0,false))}
    ACTION_STOP->{stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();return START_NOT_STICKY}
    ACTION_UPDATE->{startForeground(ID,build(i.getStringExtra("file")?:"Descargando",i.getLongExtra("bytes",0),i.getLongExtra("total",0),i.getLongExtra("speed",0),i.getIntExtra("done",0),i.getIntExtra("count",0),i.getBooleanExtra("paused",false)))}
    else->startForeground(ID,build("Preparando descargas",0,0,0,0,0,false))
