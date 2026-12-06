@@ -116,8 +116,8 @@ class MainActivity : Activity() {
         inputCard.addView(links,LinearLayout.LayoutParams(-1,dp(128)).apply{topMargin=dp(8)})
         inputCard.addView(styledButton("⬇  DESCARGAR LOTE",teal){startBatch()},LinearLayout.LayoutParams(-1,dp(52)).apply{topMargin=dp(12)})
         val controls=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-        controls.addView(styledButton("Ⅱ Pausar",gold){paused.set(true);setStatus("Pausa manual activada. Pulsa Reanudar.")},LinearLayout.LayoutParams(0,dp(46),1f).apply{rightMargin=dp(5)})
-        controls.addView(styledButton("▶ Reanudar",Color.rgb(105,177,224)){paused.set(false);setStatus("Reanudación solicitada.")},LinearLayout.LayoutParams(0,dp(46),1f).apply{leftMargin=dp(5)})
+        controls.addView(styledButton("Ⅱ Pausar",gold){manualPaused.set(true);paused.set(true);setStatus("Pausa manual activada. Pulsa Reanudar.")},LinearLayout.LayoutParams(0,dp(46),1f).apply{rightMargin=dp(5)})
+        controls.addView(styledButton("▶ Reanudar",Color.rgb(105,177,224)){manualPaused.set(false);paused.set(false);setStatus("Reanudación solicitada.")},LinearLayout.LayoutParams(0,dp(46),1f).apply{leftMargin=dp(5)})
         inputCard.addView(controls,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8)})
         inputCard.addView(styledButton("Cancelar lote",Color.rgb(205,91,96)){cancelled.set(true);paused.set(false);setStatus("Cancelación solicitada…")},LinearLayout.LayoutParams(-1,dp(44)).apply{topMargin=dp(8)})
         root.addView(inputCard,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(14)})
@@ -277,7 +277,7 @@ class MainActivity : Activity() {
             running.set(false);setStatus("Inicia sesión primero en la plataforma seleccionada.");return
         }
         val idx=selected
-        cancelled.set(false);paused.set(false)
+        cancelled.set(false);paused.set(false);manualPaused.set(false)
         val fg=android.content.Intent(this, DownloadForegroundService::class.java).setAction(DownloadForegroundService.ACTION_START)
         if(Build.VERSION.SDK_INT>=26) startForegroundService(fg) else startService(fg)
         thread {
@@ -343,6 +343,7 @@ class MainActivity : Activity() {
     private fun adaptiveGate(){
         while(!cancelled.get()){
             if(paused.get()){
+                if(manualPaused.get()){Thread.sleep(900);continue}
                 Thread.sleep(900)
                 val speed=deviceRxSpeed()
                 val estimatedKbps=downstreamEstimateKbps()
@@ -360,7 +361,7 @@ class MainActivity : Activity() {
     private fun downloadResumable(url:String,file:File,host:String,index:Int){
         val part=File(file.absolutePath+".part");var tries=0
         while(tries<15&&!cancelled.get()){
-            while(index==0&&paused.get()&&!cancelled.get()){adaptiveGate();Thread.sleep(250)}
+            while(paused.get()&&!cancelled.get()){if(index==0&&!manualPaused.get())adaptiveGate() else Thread.sleep(250)}
             val offset=if(part.exists())part.length() else 0L
             val conn=(URL(url).openConnection() as HttpURLConnection).apply{
                 connectTimeout=30000;readTimeout=7000;instanceFollowRedirects=true
@@ -383,7 +384,7 @@ class MainActivity : Activity() {
                     while(!cancelled.get()){
                         // EVA: no pausa por velocidad; procesa sus fragmentos sin detenerlos.
                         // INSTEC: control adaptativo bajo 80 KB/s y reanudación sobre 100 KB/s.
-                        if(index==0&&paused.get()){adaptiveGate();continue}
+                        if(paused.get()){if(index==0&&!manualPaused.get())adaptiveGate() else Thread.sleep(250);continue}
                         val n=try{input.read(buf)}catch(_:java.net.SocketTimeoutException){if(index==0)adaptiveGate();continue}
                         if(n<0)break
                         out.write(buf,0,n);out.flush();monitorBytes+=n
@@ -413,6 +414,7 @@ class MainActivity : Activity() {
     override fun onDestroy(){super.onDestroy()}
     companion object {
         @JvmField val paused = AtomicBoolean(false)
+        @JvmField val manualPaused = AtomicBoolean(false)
         @JvmField val cancelled = AtomicBoolean(false)
         @JvmField val running = AtomicBoolean(false)
     }
