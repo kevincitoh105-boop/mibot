@@ -43,6 +43,14 @@ class MainActivity : Activity() {
     private lateinit var links:EditText
     private lateinit var accountButton:Button
     private lateinit var siteButton:Button
+    private lateinit var monitorText:TextView
+    private lateinit var monitorProgress:ProgressBar
+    @Volatile private var monitorDone=0
+    @Volatile private var monitorTotal=0
+    @Volatile private var monitorFile=""
+    @Volatile private var monitorBytes=0L
+    @Volatile private var monitorExpected=0L
+    @Volatile private var monitorSpeed=0L
     private val paused = AtomicBoolean(false)
     private val cancelled = AtomicBoolean(false)
     private val running = AtomicBoolean(false)
@@ -93,6 +101,13 @@ class MainActivity : Activity() {
         row.addView(makeButton("Reanudar"){paused.set(false);setStatus("Reanudación solicitada.")},LinearLayout.LayoutParams(0,dp(52),1f))
         root.addView(row)
         root.addView(makeButton("Cancelar lote"){cancelled.set(true);paused.set(false);setStatus("Cancelación solicitada…")})
+        val monitorCard=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),dp(8));setBackgroundColor(Color.rgb(24,43,56))}
+        monitorCard.addView(label("📊 VIGILANCIA DE DESCARGAS",18f))
+        monitorText=label("Sin descargas activas. Aquí verás archivo, progreso, velocidad y cola.",13f)
+        monitorCard.addView(monitorText)
+        monitorProgress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=100;progress=0}
+        monitorCard.addView(monitorProgress,LinearLayout.LayoutParams(-1,dp(12)))
+        root.addView(monitorCard)
         status=label("Listo. Descarga secuencial con control adaptativo de velocidad.")
         root.addView(status)
         root.addView(label("Los archivos se guardan en la carpeta privada Downloads de la app.",12f))
@@ -242,17 +257,20 @@ class MainActivity : Activity() {
         cancelled.set(false);paused.set(false)
         thread {
             var done=0
+            monitorDone=0;monitorTotal=urls.size;monitorFile="Preparando lote";monitorBytes=0;monitorExpected=0;monitorSpeed=0;refreshMonitor()
             val folder=File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),"Bot descarga").apply{mkdirs()}
             for((i,url) in urls.withIndex()){
                 if(cancelled.get())break
                 try{
                     // Conservar exactamente el nombre que entrega el enlace; EVA ya incluye ordinales.
                     val name=filenameFromUrl(url,"parte_"+(i+1))
+                    monitorFile=name;monitorBytes=0;monitorExpected=0;monitorSpeed=0;refreshMonitor()
                     runOnUiThread{setStatus("("+ (i+1)+"/"+urls.size+") Descargando "+name)}
-                    downloadResumable(url,File(folder,name),host,idx);done++
+                    downloadResumable(url,File(folder,name),host,idx);done++;monitorDone=done;refreshMonitor()
                 }catch(e:Exception){runOnUiThread{setStatus("Error "+(i+1)+"/"+urls.size+": "+e.message+". Se conserva parcial si existe.")}}
             }
             running.set(false)
+            monitorFile=if(cancelled.get())"Lote cancelado" else "Lote terminado";refreshMonitor()
             runOnUiThread{setStatus("Lote finalizado: "+done+"/"+urls.size+". Ruta: "+folder.absolutePath)}
         }
     }
@@ -310,6 +328,10 @@ class MainActivity : Activity() {
                 if(conn.responseCode !in listOf(200,206))throw IOException("HTTP "+conn.responseCode)
                 if(offset>0&&conn.responseCode==200)part.delete()
                 val append=offset>0&&conn.responseCode==206
+                val contentLen=conn.contentLengthLong
+                monitorExpected=if(contentLen>0)(if(append)offset+contentLen else contentLen)else 0L
+                monitorBytes=if(append)offset else 0L
+                var speedBytes=monitorBytes;var speedTime=System.nanoTime();refreshMonitor()
                 conn.inputStream.use{input->java.io.FileOutputStream(part,append).use{out->
                     val buf=ByteArray(64*1024)
                     while(!cancelled.get()){
@@ -318,7 +340,9 @@ class MainActivity : Activity() {
                         if(index==0&&paused.get()){adaptiveGate();continue}
                         val n=try{input.read(buf)}catch(_:java.net.SocketTimeoutException){if(index==0)adaptiveGate();continue}
                         if(n<0)break
-                        out.write(buf,0,n);out.flush()
+                        out.write(buf,0,n);out.flush();monitorBytes+=n
+                        val now=System.nanoTime()
+                        if(now-speedTime>=700_000_000L){monitorSpeed=((monitorBytes-speedBytes)*1_000_000_000L/(now-speedTime).coerceAtLeast(1)).coerceAtLeast(0);speedBytes=monitorBytes;speedTime=now;refreshMonitor()}
                         if(index==0)adaptiveGate()
                     }
                 }}
@@ -331,6 +355,13 @@ class MainActivity : Activity() {
         }
         throw IOException("reintentos agotados; parcial guardado")
     }
+    private fun refreshMonitor(){
+        val expected=monitorExpected
+        val pct=if(expected>0)(monitorBytes*100/expected).toInt().coerceIn(0,100)else 0
+        val details="Archivo: "+monitorFile+"\\nLote: "+monitorDone+"/"+monitorTotal+" completados\\nRecibido: "+formatBytes(monitorBytes)+(if(expected>0)" / "+formatBytes(expected)+" ("+pct+"%)"else" (tamaño desconocido)")+"\\nVelocidad: "+formatBytes(monitorSpeed)+"/s"
+        runOnUiThread{if(::monitorText.isInitialized){monitorText.text=details;if(::monitorProgress.isInitialized)monitorProgress.progress=pct}}
+    }
+    private fun formatBytes(bytes:Long):String{if(bytes<1024)return "$bytes B";val units=arrayOf("KB","MB","GB","TB");var value=bytes.toDouble()/1024;var i=0;while(value>=1024&&i<units.lastIndex){value/=1024;i++};return String.format(java.util.Locale.US,"%.1f %s",value,units[i])}
     private fun setStatus(text:String){status.text=text}
     override fun onDestroy(){super.onDestroy()}
 }
