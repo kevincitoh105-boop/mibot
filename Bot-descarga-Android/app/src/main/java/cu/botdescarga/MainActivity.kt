@@ -266,6 +266,7 @@ class MainActivity : Activity() {
         return cookies
     }
     private fun startBatch(){
+        if(Build.VERSION.SDK_INT>=33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"),7402);setStatus("Permite notificaciones y vuelve a pulsar Descargar lote.");return}
         if(!running.compareAndSet(false,true)){setStatus("Ya hay un lote en ejecución.");return}
         val urls=links.text.toString().split(Regex("\\s+")).map{it.trim().trimEnd(',', ';')}.filter{it.startsWith("https://")}.distinct()
         if(urls.isEmpty()){running.set(false);setStatus("Pega al menos un enlace HTTPS.");return}
