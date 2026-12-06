@@ -11,6 +11,10 @@ import android.view.Gravity
 import android.widget.*
 import android.graphics.Color
 import android.content.Context
+import android.content.ContentValues
+import android.os.Build
+import android.provider.MediaStore
+import android.webkit.MimeTypeMap
 import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -279,7 +283,7 @@ class MainActivity : Activity() {
         thread {
             var done=0
             monitorDone=0;monitorTotal=urls.size;monitorFile="Preparando lote";monitorBytes=0;monitorExpected=0;monitorSpeed=0;refreshMonitor()
-            val folder=File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),"Bot descarga").apply{mkdirs()}
+            val folder=File(cacheDir,"BotDescarga-parciales").apply{mkdirs()}
             for((i,url) in urls.withIndex()){
                 if(cancelled.get())break
                 try{
@@ -287,12 +291,32 @@ class MainActivity : Activity() {
                     val name=filenameFromUrl(url,"parte_"+(i+1))
                     monitorFile=name;monitorBytes=0;monitorExpected=0;monitorSpeed=0;refreshMonitor()
                     runOnUiThread{setStatus("("+ (i+1)+"/"+urls.size+") Descargando "+name)}
-                    downloadResumable(url,File(folder,name),host,idx);done++;monitorDone=done;refreshMonitor()
+                    val temp=File(folder,name);downloadResumable(url,temp,host,idx);publishToDownloads(temp,name);temp.delete();File(temp.absolutePath+".part").delete();done++;monitorDone=done;refreshMonitor()
                 }catch(e:Exception){runOnUiThread{setStatus("Error "+(i+1)+"/"+urls.size+": "+e.message+". Se conserva parcial si existe.")}}
             }
             running.set(false)
             monitorFile=if(cancelled.get())"Lote cancelado" else "Lote terminado";refreshMonitor()
-            runOnUiThread{setStatus("Lote finalizado: "+done+"/"+urls.size+". Ruta: "+folder.absolutePath)}
+            runOnUiThread{setStatus("Lote finalizado: "+done+"/"+urls.size+". Archivos guardados en Descargas/Bot descarga.")}
+        }
+    }
+    private fun publishToDownloads(source:File,name:String){
+        if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.Q){
+            val values=ContentValues().apply{
+                put(MediaStore.Downloads.DISPLAY_NAME,name)
+                put(MediaStore.Downloads.MIME_TYPE,MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "")) ?: "application/octet-stream")
+                put(MediaStore.Downloads.RELATIVE_PATH,Environment.DIRECTORY_DOWNLOADS+"/Bot descarga")
+                put(MediaStore.Downloads.IS_PENDING,1)
+            }
+            val resolver=contentResolver
+            val uri=resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,values) ?: throw IOException("No se pudo crear archivo en Descargas")
+            try{
+                resolver.openOutputStream(uri,"w")?.use{out->source.inputStream().use{it.copyTo(out)}} ?: throw IOException("No se pudo abrir destino de Descargas")
+                values.clear();values.put(MediaStore.Downloads.IS_PENDING,0)
+                resolver.update(uri,values,null,null)
+            }catch(e:Exception){resolver.delete(uri,null,null);throw e}
+        }else{
+            val dir=File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),"Bot descarga").apply{mkdirs()}
+            source.copyTo(File(dir,name),overwrite=true)
         }
     }
     private fun filenameFromUrl(url:String,fallback:String):String{
