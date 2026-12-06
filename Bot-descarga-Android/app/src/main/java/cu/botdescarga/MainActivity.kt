@@ -55,9 +55,6 @@ class MainActivity : Activity() {
     @Volatile private var monitorBytes=0L
     @Volatile private var monitorExpected=0L
     @Volatile private var monitorSpeed=0L
-    private val paused = AtomicBoolean(false)
-    private val cancelled = AtomicBoolean(false)
-    private val running = AtomicBoolean(false)
     private val sessions = mutableMapOf<Int, MutableList<Cookie>>()
     private val prefs by lazy { getSharedPreferences("botdescarga_secure", Context.MODE_PRIVATE) }
     private val alias = "BotDescargaAES"
@@ -280,6 +277,8 @@ class MainActivity : Activity() {
         }
         val idx=selected
         cancelled.set(false);paused.set(false)
+        val fg=android.content.Intent(this, DownloadForegroundService::class.java).setAction(DownloadForegroundService.ACTION_START)
+        if(Build.VERSION.SDK_INT>=26) startForegroundService(fg) else startService(fg)
         thread {
             var done=0
             monitorDone=0;monitorTotal=urls.size;monitorFile="Preparando lote";monitorBytes=0;monitorExpected=0;monitorSpeed=0;refreshMonitor()
@@ -296,6 +295,7 @@ class MainActivity : Activity() {
             }
             running.set(false)
             monitorFile=if(cancelled.get())"Lote cancelado" else "Lote terminado";refreshMonitor()
+            startService(android.content.Intent(this@MainActivity, DownloadForegroundService::class.java).setAction(DownloadForegroundService.ACTION_STOP))
             runOnUiThread{setStatus("Lote finalizado: "+done+"/"+urls.size+". Archivos guardados en Descargas/Bot descarga.")}
         }
     }
@@ -405,8 +405,14 @@ class MainActivity : Activity() {
         val pct=if(expected>0)(monitorBytes*100/expected).toInt().coerceIn(0,100)else 0
         val details="Archivo: "+monitorFile+"\\nLote: "+monitorDone+"/"+monitorTotal+" completados\\nRecibido: "+formatBytes(monitorBytes)+(if(expected>0)" / "+formatBytes(expected)+" ("+pct+"%)"else" (tamaño desconocido)")+"\\nVelocidad: "+formatBytes(monitorSpeed)+"/s"
         runOnUiThread{if(::monitorText.isInitialized){monitorText.text=details;if(::monitorProgress.isInitialized)monitorProgress.progress=pct}}
+        if(running.get()) DownloadForegroundService.update(this,monitorFile,monitorBytes,monitorExpected,monitorSpeed,monitorDone,monitorTotal,paused.get())
     }
     private fun formatBytes(bytes:Long):String{if(bytes<1024)return "$bytes B";val units=arrayOf("KB","MB","GB","TB");var value=bytes.toDouble()/1024;var i=0;while(value>=1024&&i<units.lastIndex){value/=1024;i++};return String.format(java.util.Locale.US,"%.1f %s",value,units[i])}
     private fun setStatus(text:String){status.text=text}
     override fun onDestroy(){super.onDestroy()}
+    companion object {
+        @JvmField val paused = AtomicBoolean(false)
+        @JvmField val cancelled = AtomicBoolean(false)
+        @JvmField val running = AtomicBoolean(false)
+    }
 }
