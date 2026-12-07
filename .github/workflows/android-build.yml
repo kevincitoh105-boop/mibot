@@ -24,12 +24,27 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Assemble debug APK
-        run: gradle --no-daemon assembleDebug
+      - name: Build with persistent release signature when secrets are configured
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/botdescarga-release.jks"
+            export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/botdescarga-release.jks"
+            gradle --no-daemon assembleRelease
+          else
+            echo "::warning::Signing secrets missing. Building debug APK only; it cannot update a differently signed install."
+            gradle --no-daemon assembleDebug
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Bot-descarga-debug-apk
-          path: Bot-descarga-Android/app/build/outputs/apk/debug/*.apk
+          name: Bot-descarga-apk
+          path: |
+            Bot-descarga-Android/app/build/outputs/apk/debug/*.apk
+            Bot-descarga-Android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
