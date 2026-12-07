@@ -7,6 +7,24 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    signingConfigs {
+        create("release") {
+            val ks = System.getenv("ANDROID_KEYSTORE_PATH")
+            if (!ks.isNullOrBlank()) {
+                storeFile = file(ks)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            val ks = System.getenv("ANDROID_KEYSTORE_PATH")
+            if (!ks.isNullOrBlank()) signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
+    }
     defaultConfig {
         applicationId = "cu.botdescarga"
         minSdk = 26
