@@ -265,6 +265,43 @@ class MainActivity : Activity() {
         }catch(_:Exception){}
         return cookies
     }
+    private fun removeSuccessfulLink(successfulUrl:String){
+        runOnUiThread {
+            val target=successfulUrl.trim()
+            val lines=links.text.toString().lines()
+            var removed=false
+            val kept=lines.filter { line ->
+                if(!removed && line.trim().trimEnd(',', ';')==target){removed=true;false}else true
+            }
+            if(removed) links.setText(kept.joinToString("\n").trim())
+        }
+    }
+    private fun verifyDownloadedFile(source:File):Long{
+        if(!source.exists()||!source.isFile)throw IOException("No existe el archivo descargado")
+        val bytes=source.length()
+        if(bytes<=0L)throw IOException("Descarga vacía (0 bytes)")
+        val expected=monitorExpected
+        if(expected>0L&&bytes!=expected)throw IOException("Archivo incompleto: "+bytes+" de "+expected+" bytes")
+        // Rechaza páginas de error/login guardadas con extensión de archivo.
+        source.inputStream().use { input ->
+            val head=ByteArray(512);val n=input.read(head)
+            val text=if(n>0)String(head,0,n,Charsets.UTF_8).trimStart().lowercase() else ""
+            if(text.startsWith("<!doctype html")||text.startsWith("<html")||text.contains("<html")&&text.contains("login"))throw IOException("El servidor devolvió HTML/login, no el archivo")
+        }
+        return bytes
+    }
+    private fun verifyPublished(name:String,expectedBytes:Long):Boolean{
+        if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.Q){
+            val projection=arrayOf(MediaStore.Downloads.SIZE)
+            val selection=MediaStore.Downloads.DISPLAY_NAME+"=? AND "+MediaStore.Downloads.RELATIVE_PATH+"=?"
+            contentResolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI,projection,selection,arrayOf(name,Environment.DIRECTORY_DOWNLOADS+"/Bot descarga/"),null)?.use{cur->
+                while(cur.moveToNext())if(cur.getLong(0)==expectedBytes)return true
+            }
+            return false
+        }
+        val f=File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),"Bot descarga/$name")
+        return f.isFile&&f.length()==expectedBytes
+    }
     private fun startBatch(){
         if(Build.VERSION.SDK_INT>=33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"),7402);setStatus("Permite notificaciones y vuelve a pulsar Descargar lote.");return}
         if(!running.compareAndSet(false,true)){setStatus("Ya hay un lote en ejecución.");return}
@@ -287,12 +324,19 @@ class MainActivity : Activity() {
             for((i,url) in urls.withIndex()){
                 if(cancelled.get())break
                 try{
-                    // Conservar exactamente el nombre que entrega el enlace; EVA ya incluye ordinales.
                     val name=filenameFromUrl(url,"parte_"+(i+1))
                     monitorFile=name;monitorBytes=0;monitorExpected=0;monitorSpeed=0;refreshMonitor()
                     runOnUiThread{setStatus("("+ (i+1)+"/"+urls.size+") Descargando "+name)}
-                    val temp=File(folder,name);downloadResumable(url,temp,host,idx);publishToDownloads(temp,name);temp.delete();File(temp.absolutePath+".part").delete();done++;monitorDone=done;refreshMonitor()
-                }catch(e:Exception){runOnUiThread{setStatus("Error "+(i+1)+"/"+urls.size+": "+e.message+". Se conserva parcial si existe.")}}
+                    val temp=File(folder,name)
+                    downloadResumable(url,temp,host,idx)
+                    val verifiedBytes=verifyDownloadedFile(temp)
+                    publishToDownloads(temp,name)
+                    if(!verifyPublished(name,verifiedBytes))throw IOException("No se confirmó tamaño íntegro en Descargas/Bot descarga")
+                    // Quitamos la línea del campo de pegado solo tras verificar copia final y tamaño.
+                    removeSuccessfulLink(url)
+                    temp.delete();File(temp.absolutePath+".part").delete()
+                    done++;monitorDone=done;refreshMonitor()
+                }catch(e:Exception){runOnUiThread{setStatus("Error "+(i+1)+"/"+urls.size+": "+e.message+". Se conserva el enlace para reintentar.")}}
             }
             running.set(false)
             monitorFile=if(cancelled.get())"Lote cancelado" else "Lote terminado";refreshMonitor()
