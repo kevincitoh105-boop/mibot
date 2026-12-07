@@ -92,47 +92,86 @@ class MainActivity : Activity() {
     private fun card():LinearLayout=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(14),dp(16),dp(14));background=android.graphics.drawable.GradientDrawable().apply{setColor(panel);cornerRadius=dp(18).toFloat();setStroke(dp(1),Color.rgb(36,69,83))}}
     private fun styledButton(text:String,fill:Int,action:()->Unit)=Button(this).apply{this.text=text;setTextColor(Color.rgb(7,24,34));textSize=14f;isAllCaps=false;background=android.graphics.drawable.GradientDrawable().apply{setColor(fill);cornerRadius=dp(13).toFloat()};setOnClickListener{action()}}
     private fun render() {
-        window.statusBarColor=navy;window.navigationBarColor=navy
-        val scroll=ScrollView(this).apply{setBackgroundColor(navy)}
-        val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(18),dp(18),dp(24));}
+        window.statusBarColor=Color.rgb(7,16,27)
+        window.navigationBarColor=Color.rgb(7,16,27)
+        if(Build.VERSION.SDK_INT>= Build.VERSION_CODES.M){
+            window.decorView.systemUiVisibility=0
+        }
+        val bg=Color.rgb(7,16,27)
+        val surface=Color.rgb(17,29,44)
+        val surface2=Color.rgb(23,39,56)
+        val accent=Color.rgb(64,211,190)
+        val muted=Color.rgb(151,171,190)
+        val scroll=ScrollView(this).apply{setBackgroundColor(bg);clipToPadding=false}
+        val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(20),dp(20),dp(28))}
         scroll.addView(root)
-        val hero=card().apply{background=android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,intArrayOf(Color.rgb(18,76,91),Color.rgb(10,31,48))).apply{cornerRadius=dp(22).toFloat()}}
-        hero.addView(TextView(this).apply{text="⬇";textSize=36f;setTextColor(teal);gravity=Gravity.CENTER})
-        hero.addView(TextView(this).apply{text="BOT DESCARGA";textSize=25f;letterSpacing=.08f;setTextColor(Color.WHITE);gravity=Gravity.CENTER;setTypeface(null,android.graphics.Typeface.BOLD)})
-        hero.addView(TextView(this).apply{text="Descargas bajo control";textSize=14f;setTextColor(Color.rgb(181,220,224));gravity=Gravity.CENTER;setPadding(0,dp(4),0,dp(10))})
-        root.addView(hero,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(16)})
-        val siteCard=card()
-        siteCard.addView(label("PLATAFORMA",12f).apply{setTextColor(teal)})
-        siteButton=styledButton("▣  "+sites[selected].label+"   ▾",Color.rgb(65,203,188)){chooseSite()}
-        siteCard.addView(siteButton)
-        accountButton=styledButton("⚙  Configuración de cuenta",gold){accountSettings()}
-        siteCard.addView(accountButton,LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(8)})
-        siteCard.addView(styledButton("Iniciar sesión  →",Color.rgb(105,177,224)){loginSelected()},LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(8)})
-        root.addView(siteCard,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(14)})
-        val inputCard=card()
-        inputCard.addView(label("NUEVA DESCARGA",12f).apply{setTextColor(teal)})
-        inputCard.addView(label("Pega tus enlaces HTTPS, uno por línea.",14f).apply{setTextColor(Color.rgb(205,220,228))})
-        links=EditText(this).apply{hint="https://…\nhttps://…";setTextColor(Color.WHITE);setHintTextColor(Color.rgb(133,160,174));gravity=Gravity.TOP;minLines=4;setPadding(dp(12),dp(12),dp(12),dp(12));background=android.graphics.drawable.GradientDrawable().apply{setColor(Color.rgb(8,25,38));cornerRadius=dp(12).toFloat();setStroke(dp(1),Color.rgb(45,83,99))}}
-        inputCard.addView(links,LinearLayout.LayoutParams(-1,dp(128)).apply{topMargin=dp(8)})
-        inputCard.addView(styledButton("⬇  DESCARGAR LOTE",teal){startBatch()},LinearLayout.LayoutParams(-1,dp(52)).apply{topMargin=dp(12)})
-        val controls=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-        controls.addView(styledButton("Ⅱ Pausar",gold){manualPaused.set(true);paused.set(true);setStatus("Pausa manual activada. Pulsa Reanudar.")},LinearLayout.LayoutParams(0,dp(46),1f).apply{rightMargin=dp(5)})
-        controls.addView(styledButton("▶ Reanudar",Color.rgb(105,177,224)){manualPaused.set(false);paused.set(false);setStatus("Reanudación solicitada.")},LinearLayout.LayoutParams(0,dp(46),1f).apply{leftMargin=dp(5)})
-        inputCard.addView(controls,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8)})
-        inputCard.addView(styledButton("Cancelar lote",Color.rgb(205,91,96)){cancelled.set(true);paused.set(false);setStatus("Cancelación solicitada…")},LinearLayout.LayoutParams(-1,dp(44)).apply{topMargin=dp(8)})
-        root.addView(inputCard,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(14)})
-        val monitorCard=card()
-        monitorCard.addView(label("◉  MONITOR DE DESCARGAS",17f).apply{setTextColor(teal)})
-        monitorText=label("No hay descargas activas. El progreso aparecerá aquí.",14f).apply{setTextColor(Color.rgb(218,232,238))}
-        monitorCard.addView(monitorText)
-        monitorProgress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=100;progress=0}
-        monitorCard.addView(monitorProgress,LinearLayout.LayoutParams(-1,dp(10)).apply{topMargin=dp(8)})
-        root.addView(monitorCard,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(14)})
-        val footer=card()
-        status=label("●  Listo para descargar",13f).apply{setTextColor(gold)}
-        footer.addView(status)
-        footer.addView(label("Los archivos se guardarán en Downloads.",12f).apply{setTextColor(Color.rgb(144,174,187))})
-        root.addView(footer)
+        fun panel():LinearLayout=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(18),dp(18),dp(18))
+            background=android.graphics.drawable.GradientDrawable().apply{setColor(surface);cornerRadius=dp(22).toFloat();setStroke(dp(1),Color.rgb(34,52,70))}
+        }
+        fun heading(value:String)=TextView(this).apply{text=value;textSize=12f;letterSpacing=.11f;setTextColor(accent);setTypeface(null,android.graphics.Typeface.BOLD);setPadding(0,0,0,dp(10))}
+        fun body(value:String,size:Float=14f,color:Int=muted)=TextView(this).apply{text=value;textSize=size;setTextColor(color);setPadding(0,dp(3),0,dp(3))}
+        fun roundedButton(value:String,color:Int,action:()->Unit)=Button(this).apply{
+            text=value;textSize=14f;isAllCaps=false;setTextColor(if(color==accent)Color.rgb(5,24,31) else Color.WHITE)
+            setTypeface(null,android.graphics.Typeface.BOLD);background=android.graphics.drawable.GradientDrawable().apply{setColor(color);cornerRadius=dp(14).toFloat()}
+            setPadding(dp(12),dp(5),dp(12),dp(5));setOnClickListener{action()}
+        }
+        val brand=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        val mark=TextView(this).apply{text="↓";textSize=28f;gravity=Gravity.CENTER;setTextColor(Color.rgb(5,24,31));background=android.graphics.drawable.GradientDrawable().apply{setColor(accent);cornerRadius=dp(16).toFloat()};setPadding(dp(13),dp(5),dp(13),dp(5)}}
+        brand.addView(mark,LinearLayout.LayoutParams(-2,-2).apply{rightMargin=dp(13)})
+        val brandText=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        brandText.addView(TextView(this).apply{text="Bot-descarga";textSize=25f;setTextColor(Color.WHITE);setTypeface(null,android.graphics.Typeface.BOLD)})
+        brandText.addView(body("Gestor de archivos y lotes",13f))
+        brand.addView(brandText)
+        root.addView(brand,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(22)})
+        val site=panel()
+        site.addView(heading("CUENTA Y PLATAFORMA"))
+        siteButton=roundedButton("▣  "+sites[selected].label+"   ▾",surface2){chooseSite()}
+        siteButton.setTextColor(Color.WHITE)
+        site.addView(siteButton,LinearLayout.LayoutParams(-1,dp(48)))
+        val accountRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+        accountButton=roundedButton("⚙ Cuenta",Color.rgb(42,62,82)){accountSettings()}
+        accountRow.addView(accountButton,LinearLayout.LayoutParams(0,dp(48),1f).apply{rightMargin=dp(6)})
+        accountRow.addView(roundedButton("Iniciar sesión",accent){loginSelected()},LinearLayout.LayoutParams(0,dp(48),1f).apply{leftMargin=dp(6)})
+        site.addView(accountRow,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(10)})
+        root.addView(site,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(16)})
+        val input=panel()
+        input.addView(heading("NUEVO LOTE"))
+        input.addView(TextView(this).apply{text="Añade enlaces directos";textSize=19f;setTextColor(Color.WHITE);setTypeface(null,android.graphics.Typeface.BOLD)})
+        input.addView(body("Un enlace por línea. Los enlaces completados se retiran automáticamente del campo.",13f))
+        links=EditText(this).apply{
+            hint="https://sitio…/archivo.pdf\nhttps://sitio…/video.mp4"
+            setTextColor(Color.WHITE);setHintTextColor(Color.rgb(105,129,150));gravity=Gravity.TOP
+            minLines=5;maxLines=8;textSize=14f
+            setPadding(dp(14),dp(14),dp(14),dp(14))
+            background=android.graphics.drawable.GradientDrawable().apply{setColor(Color.rgb(9,19,31));cornerRadius=dp(16).toFloat();setStroke(dp(1),Color.rgb(43,65,85))}
+        }
+        input.addView(links,LinearLayout.LayoutParams(-1,dp(148)).apply{topMargin=dp(12)})
+        input.addView(roundedButton("↓   DESCARGAR LOTE",accent){startBatch()},LinearLayout.LayoutParams(-1,dp(54)).apply{topMargin=dp(14)})
+        val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+        actions.addView(roundedButton("Ⅱ  Pausar",Color.rgb(45,62,81)){manualPaused.set(true);paused.set(true);setStatus("Pausa manual activada. Pulsa Reanudar.")},LinearLayout.LayoutParams(0,dp(46),1f).apply{rightMargin=dp(5)})
+        actions.addView(roundedButton("▶  Reanudar",Color.rgb(45,62,81)){manualPaused.set(false);paused.set(false);setStatus("Reanudación solicitada.")},LinearLayout.LayoutParams(0,dp(46),1f).apply{leftMargin=dp(5)})
+        input.addView(actions,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(9)})
+        input.addView(roundedButton("Cancelar lote",Color.rgb(125,43,57)){cancelled.set(true);paused.set(false);setStatus("Cancelación solicitada…")},LinearLayout.LayoutParams(-1,dp(44)).apply{topMargin=dp(8)})
+        root.addView(input,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(16)})
+        val monitor=panel()
+        val monitorHead=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        monitorHead.addView(TextView(this).apply{text="Actividad";textSize=19f;setTextColor(Color.WHITE);setTypeface(null,android.graphics.Typeface.BOLD)})
+        monitorHead.addView(LinearLayout(this),LinearLayout.LayoutParams(0,1,1f))
+        monitorHead.addView(TextView(this).apply{text="● EN VIVO";textSize=11f;setTextColor(accent);setTypeface(null,android.graphics.Typeface.BOLD)})
+        monitor.addView(monitorHead)
+        monitorText=body("Sin descargas activas. El progreso y la velocidad aparecerán aquí.",14f,Color.rgb(216,229,239))
+        monitorText.setPadding(0,dp(12),0,dp(8))
+        monitor.addView(monitorText)
+        monitorProgress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=100;progress=0;progressTintList=android.content.res.ColorStateList.valueOf(accent)}
+        monitor.addView(monitorProgress,LinearLayout.LayoutParams(-1,dp(8)).apply{topMargin=dp(4)})
+        monitor.addView(body("Destino: Descargas / Bot descarga",12f).apply{setPadding(0,dp(12),0,0)})
+        root.addView(monitor,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(16)})
+        val statusPanel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(13),dp(16),dp(13));background=android.graphics.drawable.GradientDrawable().apply{setColor(Color.rgb(12,23,35));cornerRadius=dp(16).toFloat()}}
+        status=TextView(this).apply{text="●  Listo para descargar";textSize=13f;setTextColor(Color.rgb(240,194,94))}
+        statusPanel.addView(status)
+        statusPanel.addView(body("Descargas verificadas antes de retirar cada enlace.",12f))
+        root.addView(statusPanel)
         setContentView(scroll)
     }
     private fun chooseSite() {
