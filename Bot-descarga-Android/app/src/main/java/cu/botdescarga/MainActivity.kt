@@ -117,7 +117,7 @@ class MainActivity : Activity() {
             setPadding(dp(12),dp(5),dp(12),dp(5));setOnClickListener{action()}
         }
         val brand=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-        val mark=TextView(this).apply{text="↓";textSize=28f;gravity=Gravity.CENTER;setTextColor(Color.rgb(5,24,31));background=android.graphics.drawable.GradientDrawable().apply{setColor(accent);cornerRadius=dp(16).toFloat()};setPadding(dp(13),dp(5),dp(13),dp(5)}}
+        val mark=TextView(this).apply{text="↓";textSize=28f;gravity=Gravity.CENTER;setTextColor(Color.rgb(5,24,31));background=android.graphics.drawable.GradientDrawable().apply{setColor(accent);cornerRadius=dp(16).toFloat()};setPadding(dp(13),dp(5),dp(13),dp(5))}}
         brand.addView(mark,LinearLayout.LayoutParams(-2,-2).apply{rightMargin=dp(13)})
         val brandText=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         brandText.addView(TextView(this).apply{text="Bot-descarga";textSize=25f;setTextColor(Color.WHITE);setTypeface(null,android.graphics.Typeface.BOLD)})
