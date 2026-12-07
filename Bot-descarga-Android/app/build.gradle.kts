@@ -7,30 +7,34 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    signingConfigs {
-        create("release") {
-            val ks = System.getenv("ANDROID_KEYSTORE_PATH")
-            if (!ks.isNullOrBlank()) {
-                storeFile = file(ks)
-                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
-                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
-            }
-        }
-    }
-    buildTypes {
-        getByName("release") {
-            val ks = System.getenv("ANDROID_KEYSTORE_PATH")
-            if (!ks.isNullOrBlank()) signingConfig = signingConfigs.getByName("release")
-            isMinifyEnabled = false
-        }
-    }
     defaultConfig {
         applicationId = "cu.botdescarga"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
+    }
+    val ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
+    val ksPass = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+    val keyAliasEnv = System.getenv("ANDROID_KEY_ALIAS")
+    val keyPass = System.getenv("ANDROID_KEY_PASSWORD")
+    if (!ksPath.isNullOrBlank() && !ksPass.isNullOrBlank() && !keyAliasEnv.isNullOrBlank() && !keyPass.isNullOrBlank()) {
+        signingConfigs {
+            create("persistentRelease") {
+                storeFile = file(ksPath)
+                storePassword = ksPass
+                keyAlias = keyAliasEnv
+                keyPassword = keyPass
+            }
+        }
+        buildTypes {
+            getByName("release") {
+                signingConfig = signingConfigs.getByName("persistentRelease")
+                isMinifyEnabled = false
+            }
+        }
+    } else {
+        buildTypes { getByName("release") { isMinifyEnabled = false } }
     }
 }
 dependencies {
