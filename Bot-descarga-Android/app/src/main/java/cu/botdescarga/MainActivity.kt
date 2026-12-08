@@ -524,7 +524,7 @@ class MainActivity : Activity() {
     private fun formatDuration(ms:Long):String{
         val sec=(ms/1000).coerceAtLeast(0);return if(sec<60)"${sec}s" else "${sec/60} min ${sec%60}s"
     }
-\n    private fun refreshMonitor(){
+    private fun refreshMonitor(){
         val expected=monitorExpected
         val pct=if(expected>0)(monitorBytes*100/expected).toInt().coerceIn(0,100)else 0
         val shownName=if(monitorFile.length>52)monitorFile.take(25)+"…"+monitorFile.takeLast(22) else monitorFile
