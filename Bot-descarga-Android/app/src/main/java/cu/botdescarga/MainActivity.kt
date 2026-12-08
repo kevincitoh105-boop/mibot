@@ -527,7 +527,7 @@ class MainActivity : Activity() {
 \n    private fun refreshMonitor(){
         val expected=monitorExpected
         val pct=if(expected>0)(monitorBytes*100/expected).toInt().coerceIn(0,100)else 0
-        val details="Archivo: "+monitorFile+"\\nLote: "+monitorDone+"/"+monitorTotal+" completados\\nRecibido: "+formatBytes(monitorBytes)+(if(expected>0)" / "+formatBytes(expected)+" ("+pct+"%)"else" (tamaño desconocido)")+"\\nVelocidad: "+formatBytes(monitorSpeed)+"/s"
+        val shownName=if(monitorFile.length>52)monitorFile.take(25)+"…"+monitorFile.takeLast(22) else monitorFile\n        val details="ARCHIVO\\n"+shownName+"\\n\\nLOTE  "+monitorDone+" / "+monitorTotal+" completados\\nRECIBIDO  "+formatBytes(monitorBytes)+(if(expected>0)" / "+formatBytes(expected)+"  ·  "+pct+"%"else"  ·  tamaño desconocido")+"\\nVELOCIDAD  "+formatBytes(monitorSpeed)+"/s
         runOnUiThread{if(::monitorText.isInitialized){monitorText.text=details;if(::monitorProgress.isInitialized)monitorProgress.progress=pct}}
         if(running.get()) DownloadForegroundService.update(this,monitorFile,monitorBytes,monitorExpected,monitorSpeed,monitorDone,monitorTotal,paused.get())
     }
