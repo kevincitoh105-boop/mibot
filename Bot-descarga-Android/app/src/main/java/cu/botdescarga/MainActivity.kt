@@ -485,7 +485,46 @@ class MainActivity : Activity() {
         }
         throw IOException("reintentos agotados; parcial guardado")
     }
-    private fun refreshMonitor(){
+ 
+    private fun saveHistory(batch:String,index:Int,url:String,name:String,elapsed:Long,success:Boolean,error:String){
+        synchronized(prefs){
+            val arr=try{org.json.JSONArray(prefs.getString("download_history","[]"))}catch(_:Exception){org.json.JSONArray()}
+            val item=JSONObject().put("batch",batch).put("site",sites[index].label).put("url",url).put("name",name)
+                .put("elapsed",elapsed).put("success",success).put("error",error).put("when",System.currentTimeMillis())
+            arr.put(item)
+            while(arr.length()>500)arr.remove(0)
+            prefs.edit().putString("download_history",arr.toString()).apply()
+        }
+    }
+    private fun showDownloadHistory(){
+        val arr=try{org.json.JSONArray(prefs.getString("download_history","[]"))}catch(_:Exception){org.json.JSONArray()}
+        val content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(10),dp(18),dp(10))}
+        val sc=ScrollView(this);sc.addView(content)
+        if(arr.length()==0) content.addView(label("Todavía no hay descargas registradas."))
+        else{
+            val batches=linkedMapOf<String,MutableList<JSONObject>>()
+            for(i in arr.length()-1 downTo 0){val o=arr.optJSONObject(i)?:continue;batches.getOrPut(o.optString("batch")){mutableListOf()}.add(o)}
+            batches.forEach{(id,items)->
+                content.addView(label("LOTE · "+java.text.SimpleDateFormat("dd/MM/yyyy HH:mm",java.util.Locale.getDefault()).format(java.util.Date(items.last().optLong("when"))),17f))
+                content.addView(label(items.last().optString("site")+" · "+items.size+" enlace(s)",12f))
+                items.forEach{item->
+                    val row=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(9),dp(12),dp(9));background=android.graphics.drawable.GradientDrawable().apply{setColor(panel);cornerRadius=dp(12).toFloat()}}
+                    val state=if(item.optBoolean("success"))"✓ COMPLETADO" else "✕ FALLÓ"
+                    row.addView(label(state+"   ·   "+formatDuration(item.optLong("elapsed")),13f))
+                    row.addView(label(item.optString("name"),14f))
+                    row.addView(label(item.optString("url"),10f))
+                    if(!item.optBoolean("success"))row.addView(label(item.optString("error"),11f))
+                    content.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
+                }
+            }
+        }
+        AlertDialog.Builder(this).setTitle("Historial de descargas").setView(sc)
+            .setPositiveButton("Cerrar",null).setNeutralButton("Borrar historial"){_,_->prefs.edit().remove("download_history").apply();setStatus("Historial borrado.")}.show()
+    }
+    private fun formatDuration(ms:Long):String{
+        val sec=(ms/1000).coerceAtLeast(0);return if(sec<60)"${sec}s" else "${sec/60} min ${sec%60}s"
+    }
+\n    private fun refreshMonitor(){
         val expected=monitorExpected
         val pct=if(expected>0)(monitorBytes*100/expected).toInt().coerceIn(0,100)else 0
         val details="Archivo: "+monitorFile+"\\nLote: "+monitorDone+"/"+monitorTotal+" completados\\nRecibido: "+formatBytes(monitorBytes)+(if(expected>0)" / "+formatBytes(expected)+" ("+pct+"%)"else" (tamaño desconocido)")+"\\nVelocidad: "+formatBytes(monitorSpeed)+"/s"
