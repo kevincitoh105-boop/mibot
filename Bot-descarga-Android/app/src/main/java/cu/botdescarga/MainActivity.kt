@@ -165,6 +165,7 @@ class MainActivity : Activity() {
         monitor.addView(monitorText)
         monitorProgress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=100;progress=0;progressTintList=android.content.res.ColorStateList.valueOf(accent)}
         monitor.addView(monitorProgress,LinearLayout.LayoutParams(-1,dp(8)).apply{topMargin=dp(4)})
+        monitor.addView(roundedButton("▤  HISTORIAL DE DESCARGAS",surface2){showDownloadHistory()},LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(12)})
         monitor.addView(body("Destino: Descargas / Bot descarga",12f).apply{setPadding(0,dp(12),0,0)})
         root.addView(monitor,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(16)})
         val statusPanel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(13),dp(16),dp(13));background=android.graphics.drawable.GradientDrawable().apply{setColor(Color.rgb(12,23,35));cornerRadius=dp(16).toFloat()}}
@@ -360,10 +361,13 @@ class MainActivity : Activity() {
             var done=0
             monitorDone=0;monitorTotal=urls.size;monitorFile="Preparando lote";monitorBytes=0;monitorExpected=0;monitorSpeed=0;refreshMonitor()
             val folder=File(cacheDir,"BotDescarga-parciales").apply{mkdirs()}
+            val batchId=java.util.UUID.randomUUID().toString()
             for((i,url) in urls.withIndex()){
                 if(cancelled.get())break
+                val itemStarted=System.nanoTime()
+                val historyName=filenameFromUrl(url,"parte_"+(i+1))
                 try{
-                    val name=filenameFromUrl(url,"parte_"+(i+1))
+                    val name=historyName
                     monitorFile=name;monitorBytes=0;monitorExpected=0;monitorSpeed=0;refreshMonitor()
                     runOnUiThread{setStatus("("+ (i+1)+"/"+urls.size+") Descargando "+name)}
                     val temp=File(folder,name)
@@ -374,8 +378,12 @@ class MainActivity : Activity() {
                     // Quitamos la línea del campo de pegado solo tras verificar copia final y tamaño.
                     removeSuccessfulLink(url)
                     temp.delete();File(temp.absolutePath+".part").delete()
+                    saveHistory(batchId,idx,url,name,((System.nanoTime()-itemStarted)/1_000_000L),true,"")
                     done++;monitorDone=done;refreshMonitor()
-                }catch(e:Exception){runOnUiThread{setStatus("Error "+(i+1)+"/"+urls.size+": "+e.message+". Se conserva el enlace para reintentar.")}}
+                }catch(e:Exception){
+                    saveHistory(batchId,idx,url,historyName,((System.nanoTime()-itemStarted)/1_000_000L),false,e.message?:e.javaClass.simpleName)
+                    runOnUiThread{setStatus("Error "+(i+1)+"/"+urls.size+": "+e.message+". Se conserva el enlace para reintentar.")}
+                }
             }
             running.set(false)
             monitorFile=if(cancelled.get())"Lote cancelado" else "Lote terminado";refreshMonitor()
