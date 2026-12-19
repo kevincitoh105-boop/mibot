@@ -58,8 +58,6 @@ class MainActivity : Activity() {
     private val sessions = mutableMapOf<Int, MutableList<Cookie>>()
     private val prefs by lazy { getSharedPreferences("botdescarga_secure", Context.MODE_PRIVATE) }
     private val alias = "BotDescargaAES"
-    private var lastRx=-1L
-    private var lastRxTime=System.nanoTime()
 
     private val client:OkHttpClient by lazy {
         OkHttpClient.Builder().cookieJar(object:CookieJar {
@@ -149,8 +147,8 @@ class MainActivity : Activity() {
         input.addView(links,LinearLayout.LayoutParams(-1,dp(148)).apply{topMargin=dp(12)})
         input.addView(roundedButton("↓   DESCARGAR LOTE",accent){startBatch()},LinearLayout.LayoutParams(-1,dp(54)).apply{topMargin=dp(14)})
         val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-        actions.addView(roundedButton("Ⅱ  Pausar",Color.rgb(45,62,81)){manualPaused.set(true);paused.set(true);setStatus("Pausa manual activada. Pulsa Reanudar.")},LinearLayout.LayoutParams(0,dp(46),1f).apply{rightMargin=dp(5)})
-        actions.addView(roundedButton("▶  Reanudar",Color.rgb(45,62,81)){manualPaused.set(false);paused.set(false);setStatus("Reanudación solicitada.")},LinearLayout.LayoutParams(0,dp(46),1f).apply{leftMargin=dp(5)})
+        actions.addView(roundedButton("Ⅱ  Pausar",Color.rgb(45,62,81)){paused.set(true);setStatus("Pausa manual activada. Pulsa Reanudar.")},LinearLayout.LayoutParams(0,dp(46),1f).apply{rightMargin=dp(5)})
+        actions.addView(roundedButton("▶  Reanudar",Color.rgb(45,62,81)){paused.set(false);setStatus("Reanudación solicitada.")},LinearLayout.LayoutParams(0,dp(46),1f).apply{leftMargin=dp(5)})
         input.addView(actions,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(9)})
         input.addView(roundedButton("Cancelar lote",Color.rgb(125,43,57)){cancelled.set(true);paused.set(false);setStatus("Cancelación solicitada…")},LinearLayout.LayoutParams(-1,dp(44)).apply{topMargin=dp(8)})
         root.addView(input,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(16)})
@@ -354,7 +352,7 @@ class MainActivity : Activity() {
             running.set(false);setStatus("Inicia sesión primero en la plataforma seleccionada.");return
         }
         val idx=selected
-        cancelled.set(false);paused.set(false);manualPaused.set(false)
+        cancelled.set(false);paused.set(false)
         val fg=android.content.Intent(this, DownloadForegroundService::class.java).setAction(DownloadForegroundService.ACTION_START)
         if(Build.VERSION.SDK_INT>=26) startForegroundService(fg) else startService(fg)
         thread {
@@ -415,44 +413,10 @@ class MainActivity : Activity() {
         val path=URL(url).path.substringAfterLast('/').ifBlank{fallback}
         return URLDecoder.decode(path,"UTF-8").replace(Regex("""[\\/:*?"<>|]"""),"_").take(180)
     }
-    private fun deviceRxSpeed():Long{
-        val now=TrafficStats.getTotalRxBytes()
-        if(now==TrafficStats.UNSUPPORTED.toLong())return -1
-        val nowTime=System.nanoTime();val oldBytes=lastRx;val oldTime=lastRxTime
-        lastRx=now;lastRxTime=nowTime
-        if(oldBytes<0||nowTime<=oldTime)return 0
-        return ((now-oldBytes)*1_000_000_000L/(nowTime-oldTime).coerceAtLeast(1)).coerceAtLeast(0)
-    }
-    private fun downstreamEstimateKbps():Int {
-        return try {
-            val cm=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-            val caps=cm.getNetworkCapabilities(cm.activeNetwork)
-            caps?.linkDownstreamBandwidthKbps ?: 0
-        } catch(_:Exception){0}
-    }
-    // Hysteresis: baja de 80 KB/s pausa; libera al superar 100 KB/s RX o estimación >=800 kbps.
-    private fun adaptiveGate(){
-        while(!cancelled.get()){
-            if(paused.get()){
-                if(manualPaused.get()){Thread.sleep(900);continue}
-                Thread.sleep(900)
-                val speed=deviceRxSpeed()
-                val estimatedKbps=downstreamEstimateKbps()
-                if(speed>100*1024||estimatedKbps>=800){paused.set(false);runOnUiThread{setStatus("Red disponible (RX "+(speed/1024)+" KB/s; estimación "+estimatedKbps+" kbps). Reanudando…")};return}
-                continue
-            }
-            val speed=deviceRxSpeed()
-            if(speed>=0&&speed<80*1024){
-                paused.set(true);runOnUiThread{setStatus("RX "+(speed/1024)+" KB/s <80. Pausado; espera >100 KB/s para reanudar.")}
-                continue
-            }
-            return
-        }
-    }
     private fun downloadResumable(url:String,file:File,host:String,index:Int){
         val part=File(file.absolutePath+".part");var tries=0
         while(tries<15&&!cancelled.get()){
-            while(paused.get()&&!cancelled.get()){if(index==0&&!manualPaused.get())adaptiveGate() else Thread.sleep(250)}
+            while(paused.get()&&!cancelled.get()){Thread.sleep(250)}
             val offset=if(part.exists())part.length() else 0L
             val conn=(URL(url).openConnection() as HttpURLConnection).apply{
                 connectTimeout=30000;readTimeout=7000;instanceFollowRedirects=true
@@ -473,15 +437,14 @@ class MainActivity : Activity() {
                 conn.inputStream.use{input->java.io.FileOutputStream(part,append).use{out->
                     val buf=ByteArray(64*1024)
                     while(!cancelled.get()){
-                        // EVA: no pausa por velocidad; procesa sus fragmentos sin detenerlos.
-                        // INSTEC: control adaptativo bajo 80 KB/s y reanudación sobre 100 KB/s.
-                        if(paused.get()){if(index==0&&!manualPaused.get())adaptiveGate() else Thread.sleep(250);continue}
-                        val n=try{input.read(buf)}catch(_:java.net.SocketTimeoutException){if(index==0)adaptiveGate();continue}
+                        // Moodle INSTEC y EVA UMCC: sin pausa automática por velocidad.
+                        // Solo se detiene cuando el usuario pulsa Pausar.
+                        if(paused.get()){Thread.sleep(250);continue}
+                        val n=try{input.read(buf)}catch(_:java.net.SocketTimeoutException){continue}
                         if(n<0)break
                         out.write(buf,0,n);out.flush();monitorBytes+=n
                         val now=System.nanoTime()
                         if(now-speedTime>=700_000_000L){monitorSpeed=((monitorBytes-speedBytes)*1_000_000_000L/(now-speedTime).coerceAtLeast(1)).coerceAtLeast(0);speedBytes=monitorBytes;speedTime=now;refreshMonitor()}
-                        if(index==0)adaptiveGate()
                     }
                 }}
                 if(cancelled.get())throw IOException("cancelado")
@@ -552,7 +515,6 @@ class MainActivity : Activity() {
     override fun onDestroy(){super.onDestroy()}
     companion object {
         @JvmField val paused = AtomicBoolean(false)
-        @JvmField val manualPaused = AtomicBoolean(false)
         @JvmField val cancelled = AtomicBoolean(false)
         @JvmField val running = AtomicBoolean(false)
     }
