@@ -24,26 +24,23 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Build signed release APK (or debug until signing secrets are configured)
+      - name: Require persistent signing credentials
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/botdescarga-release.jks"
-            export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/botdescarga-release.jks"
-            gradle --no-daemon assembleRelease
-          else
-            echo "::warning::Persistent signing secrets are not configured. Producing debug APK only."
-            gradle --no-daemon assembleDebug
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "::error::Persistent signing credentials are required. Refusing to produce an incompatible debug APK."
+            exit 1
           fi
-      - name: Upload APK artifact
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/botdescarga-release.jks"
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/botdescarga-release.jks"
+          gradle --no-daemon assembleRelease
+      - name: Upload signed release APK
         uses: actions/upload-artifact@v4
         with:
           name: Bot-descarga-apk
-          path: |
-            Bot-descarga-Android/app/build/outputs/apk/debug/*.apk
-            Bot-descarga-Android/app/build/outputs/apk/release/*.apk
+          path: Bot-descarga-Android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
